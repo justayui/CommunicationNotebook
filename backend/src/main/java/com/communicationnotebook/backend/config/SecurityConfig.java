@@ -2,11 +2,14 @@ package com.communicationnotebook.backend.config;
 
 import com.communicationnotebook.backend.repository.UserRepository;
 import com.communicationnotebook.backend.security.CurrentUserRefreshFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
@@ -26,6 +29,7 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 
 /**
@@ -168,20 +172,40 @@ public class SecurityConfig {
 
                 //６．未ログイン時のエラーハンドリング設定
                 //未認証状態でアクセス拒否された場合、401 Unauthorizedを返す
-                .exceptionHandling(exception -> exception.authenticationEntryPoint((req, res, ex) -> {
-                    res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    res.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                    res.setCharacterEncoding("UTF-8");
-                    //エラーメッセージ内のパス（URL）に含まれる特殊文字をエスケープ処理
-                    String path = req.getRequestURI().replace("\\", "\\\\").replace("\"", "\\\"");
-                    //エラー用JSONメッセージを作成
-                    String body =
-                            """
-                            {"timestamp":"%s","status":401,"error":"Unauthorized","message":"認証が必要です","path":"%s"}"""
-                                    .formatted(Instant.now(), path);
-                    //JSONを出力
-                    res.getWriter().write(body);
-                }));
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint((req, res, ex) ->
+                                writeErrorResponse(req, res, HttpStatus.UNAUTHORIZED, "認証が必要です"))
+                        //CSRFトークンがない・不正な場合などにアクセス拒否された場合、403 Forbiddenを返す
+                        .accessDeniedHandler((req, res, ex) -> writeErrorResponse(
+                                req,
+                                res,
+                                HttpStatus.FORBIDDEN,
+                                ex instanceof CsrfException ? "CSRFトークンが無効です" : "アクセスが拒否されました")));
         return http.build();
+    }
+
+    /**
+     * エラー用のJSON(ErrorResponseと同じ形式)をレスポンスに書き出します。
+     *
+     * @param req リクエスト
+     * @param res レスポンス
+     * @param status 返却するHTTPステータス
+     * @param message エラーメッセージ
+     * @throws IOException レスポンスの書き出しに失敗した場合
+     */
+    private static void writeErrorResponse(
+            HttpServletRequest req, HttpServletResponse res, HttpStatus status, String message) throws IOException {
+        res.setStatus(status.value());
+        res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        res.setCharacterEncoding("UTF-8");
+        //エラーメッセージ内のパス（URL）に含まれる特殊文字をエスケープ処理
+        String path = req.getRequestURI().replace("\\", "\\\\").replace("\"", "\\\"");
+        //エラー用JSONメッセージを作成
+        String body =
+                """
+                {"timestamp":"%s","status":%d,"error":"%s","message":"%s","path":"%s"}"""
+                        .formatted(Instant.now(), status.value(), status.getReasonPhrase(), message, path);
+        //JSONを出力
+        res.getWriter().write(body);
     }
 }
