@@ -4,6 +4,7 @@ import com.communicationnotebook.backend.repository.UserRepository;
 import com.communicationnotebook.backend.security.CurrentUserRefreshFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
@@ -18,11 +19,13 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 
 /**
@@ -76,14 +79,22 @@ public class SecurityConfig {
     }
 
     /**
-     * ログイン時にセッションIDを変更し、セッション固定攻撃を防ぐための処理をBeanとして登録します。
+     * ログイン時に実行するセッション関連の処理をBeanとして登録します。
+     * 以下の処理を順番に実行します。
+     * <ol>
+     *   <li>セッションIDを変更する(セッション固定攻撃の対策)</li>
+     *   <li>CSRFトークンを破棄する(ログイン前のトークンをログイン後に使えないようにする)。
+     *       新しいトークンは、次にトークンを要求されたとき(GET /api/auth/csrf など)に発行されます。</li>
+     * </ol>
      * 標準のログインフィルターを使用せずAuthController内でログインするため、自前で呼び出す必要があります。
      *
-     * @return ログイン時にセッションIDを変更する処理
+     * @param csrfTokenRepository CSRFトークン保存・管理用のリポジトリ
+     * @return ログイン時にセッションIDの変更とCSRFトークンの破棄を行う処理
      */
     @Bean
-    public SessionAuthenticationStrategy sessionAuthenticationStrategy() {
-        return new ChangeSessionIdAuthenticationStrategy();
+    public SessionAuthenticationStrategy sessionAuthenticationStrategy(CsrfTokenRepository csrfTokenRepository) {
+        return new CompositeSessionAuthenticationStrategy(List.of(
+                new ChangeSessionIdAuthenticationStrategy(), new CsrfAuthenticationStrategy(csrfTokenRepository)));
     }
 
     /**
