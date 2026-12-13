@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.communicationnotebook.backend.config.SecurityConfig;
@@ -89,6 +90,7 @@ class CommentControllerTest {
 
         mockMvc.post()
                 .uri("/api/notes/1/comments")
+                .with(csrf())
                 .with(user(principal(1)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"content\":\"投稿します\"}")
@@ -103,6 +105,7 @@ class CommentControllerTest {
     void create_returnsBadRequest_whenContentIsBlank() {
         mockMvc.post()
                 .uri("/api/notes/1/comments")
+                .with(csrf())
                 .with(user(principal(1)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"content\":\"\"}")
@@ -117,6 +120,7 @@ class CommentControllerTest {
 
         mockMvc.post()
                 .uri("/api/notes/99/comments")
+                .with(csrf())
                 .with(user(principal(1)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"content\":\"投稿します\"}")
@@ -128,6 +132,7 @@ class CommentControllerTest {
     void create_returnsUnauthorized_whenNotAuthenticated() {
         mockMvc.post()
                 .uri("/api/notes/1/comments")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"content\":\"投稿します\"}")
                 .assertThat()
@@ -139,7 +144,7 @@ class CommentControllerTest {
     void delete_returnsNoContent_whenSuccessful() {
         doNothing().when(commentService).delete(eq(1), eq(100), eq(1));
 
-        mockMvc.delete().uri("/api/notes/1/comments/100").with(user(principal(1))).assertThat().hasStatus(204);
+        mockMvc.delete().uri("/api/notes/1/comments/100").with(csrf()).with(user(principal(1))).assertThat().hasStatus(204);
     }
 
     @Test
@@ -148,7 +153,7 @@ class CommentControllerTest {
                 .when(commentService)
                 .delete(eq(1), eq(100), eq(2));
 
-        mockMvc.delete().uri("/api/notes/1/comments/100").with(user(principal(2))).assertThat().hasStatus(403);
+        mockMvc.delete().uri("/api/notes/1/comments/100").with(csrf()).with(user(principal(2))).assertThat().hasStatus(403);
     }
 
     @Test
@@ -157,11 +162,11 @@ class CommentControllerTest {
                 .when(commentService)
                 .delete(eq(1), eq(999), eq(1));
 
-        mockMvc.delete().uri("/api/notes/1/comments/999").with(user(principal(1))).assertThat().hasStatus(404);
+        mockMvc.delete().uri("/api/notes/1/comments/999").with(csrf()).with(user(principal(1))).assertThat().hasStatus(404);
     }
 
     @Test
     void delete_returnsUnauthorized_whenNotAuthenticated() {
-        mockMvc.delete().uri("/api/notes/1/comments/100").assertThat().hasStatus(401);
+        mockMvc.delete().uri("/api/notes/1/comments/100").with(csrf()).assertThat().hasStatus(401);
     }
 }

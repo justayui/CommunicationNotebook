@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.communicationnotebook.backend.config.SecurityConfig;
@@ -51,7 +52,7 @@ class FavoriteControllerTest {
     void register_returnsCreated_whenSuccessful() {
         doNothing().when(favoriteService).register(eq(1), eq(1));
 
-        mockMvc.post().uri("/api/notes/1/favorites").with(user(principal(1))).assertThat().hasStatus(201);
+        mockMvc.post().uri("/api/notes/1/favorites").with(csrf()).with(user(principal(1))).assertThat().hasStatus(201);
     }
 
     @Test
@@ -60,7 +61,7 @@ class FavoriteControllerTest {
                 .when(favoriteService)
                 .register(eq(1), eq(1));
 
-        mockMvc.post().uri("/api/notes/1/favorites").with(user(principal(1))).assertThat().hasStatus(404);
+        mockMvc.post().uri("/api/notes/1/favorites").with(csrf()).with(user(principal(1))).assertThat().hasStatus(404);
     }
 
     @Test
@@ -69,12 +70,12 @@ class FavoriteControllerTest {
                 .when(favoriteService)
                 .register(eq(1), eq(1));
 
-        mockMvc.post().uri("/api/notes/1/favorites").with(user(principal(1))).assertThat().hasStatus(409);
+        mockMvc.post().uri("/api/notes/1/favorites").with(csrf()).with(user(principal(1))).assertThat().hasStatus(409);
     }
 
     @Test
     void register_returnsUnauthorized_whenNotAuthenticated() {
-        mockMvc.post().uri("/api/notes/1/favorites").assertThat().hasStatus(401);
+        mockMvc.post().uri("/api/notes/1/favorites").with(csrf()).assertThat().hasStatus(401);
     }
 
     //お気に入り登録解除に関するテスト
@@ -82,7 +83,7 @@ class FavoriteControllerTest {
     void unregister_returnsNoContent_whenSuccessful() {
         doNothing().when(favoriteService).unregister(eq(1), eq(1));
 
-        mockMvc.delete().uri("/api/notes/1/favorites").with(user(principal(1))).assertThat().hasStatus(204);
+        mockMvc.delete().uri("/api/notes/1/favorites").with(csrf()).with(user(principal(1))).assertThat().hasStatus(204);
     }
 
     @Test
@@ -91,11 +92,11 @@ class FavoriteControllerTest {
                 .when(favoriteService)
                 .unregister(eq(1), eq(1));
 
-        mockMvc.delete().uri("/api/notes/1/favorites").with(user(principal(1))).assertThat().hasStatus(404);
+        mockMvc.delete().uri("/api/notes/1/favorites").with(csrf()).with(user(principal(1))).assertThat().hasStatus(404);
     }
 
     @Test
     void unregister_returnsUnauthorized_whenNotAuthenticated() {
-        mockMvc.delete().uri("/api/notes/1/favorites").assertThat().hasStatus(401);
+        mockMvc.delete().uri("/api/notes/1/favorites").with(csrf()).assertThat().hasStatus(401);
     }
 }

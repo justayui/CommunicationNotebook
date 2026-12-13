@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.communicationnotebook.backend.config.SecurityConfig;
@@ -80,7 +81,7 @@ class NoteReadControllerTest {
     void register_returnsCreated_whenSuccessful() {
         doNothing().when(noteReadService).register(eq(1), eq(1));
 
-        mockMvc.post().uri("/api/notes/1/reads").with(user(principal(1))).assertThat().hasStatus(201);
+        mockMvc.post().uri("/api/notes/1/reads").with(csrf()).with(user(principal(1))).assertThat().hasStatus(201);
     }
 
     @Test
@@ -89,11 +90,11 @@ class NoteReadControllerTest {
                 .when(noteReadService)
                 .register(eq(1), eq(1));
 
-        mockMvc.post().uri("/api/notes/1/reads").with(user(principal(1))).assertThat().hasStatus(404);
+        mockMvc.post().uri("/api/notes/1/reads").with(csrf()).with(user(principal(1))).assertThat().hasStatus(404);
     }
 
     @Test
     void register_returnsUnauthorized_whenNotAuthenticated() {
-        mockMvc.post().uri("/api/notes/1/reads").assertThat().hasStatus(401);
+        mockMvc.post().uri("/api/notes/1/reads").with(csrf()).assertThat().hasStatus(401);
     }
 }

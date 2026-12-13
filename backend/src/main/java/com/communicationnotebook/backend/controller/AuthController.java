@@ -28,6 +28,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -147,6 +148,23 @@ public class AuthController {
         return UserResponse.from(user);
     }
 
+    @Operation(
+            summary = "CSRFトークン発行",
+            description = "CSRFトークンをCookie(XSRF-TOKEN)に発行します。ログイン前でも呼び出せます。"
+                    + "変更系リクエスト(POST・PUT・DELETE)では、このCookieの値をX-XSRF-TOKENヘッダーに付けて送信してください。")
+    @ApiResponses(value = {
+        @ApiResponse(
+            responseCode = "204",
+            description = "発行成功。トークンはレスポンスボディではなくCookieで返却されます(すでに発行済みの場合は同じトークンのままです)。"
+        )
+    })
+    @GetMapping("/csrf")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void csrf(CsrfToken csrfToken) {
+        //トークンは使われるまで生成されない(遅延読み込み)ため、値を参照してCookieへの発行を確定させる
+        csrfToken.getToken();
+    }
+
     @Operation(summary = "ユーザー情報取得", description = "ログイン中のユーザー情報を取得します。")
     @ApiResponses(value = {
         @ApiResponse(
@@ -229,7 +247,7 @@ public class AuthController {
 
     private void establishSession(
             Authentication authResult, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        //既存のセッションがあればIDを変更する(セッション固定攻撃の対策)
+        //既存のセッションがあればIDを変更し(セッション固定攻撃の対策)、ログイン前のCSRFトークンを破棄する
         sessionAuthenticationStrategy.onAuthentication(authResult, httpRequest, httpResponse);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authResult);

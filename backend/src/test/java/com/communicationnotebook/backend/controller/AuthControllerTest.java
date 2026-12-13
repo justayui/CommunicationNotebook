@@ -1,7 +1,9 @@
 package com.communicationnotebook.backend.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.communicationnotebook.backend.config.SecurityConfig;
@@ -65,6 +67,7 @@ class AuthControllerTest {
 
         mockMvc.post()
                 .uri("/api/auth/login")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"employeeId\":\"E001\",\"password\":\"password123\"}")
                 .assertThat()
@@ -86,6 +89,7 @@ class AuthControllerTest {
 
         mockMvc.post()
                 .uri("/api/auth/login")
+                .with(csrf())
                 .session(session)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"employeeId\":\"E001\",\"password\":\"password123\"}")
@@ -103,6 +107,7 @@ class AuthControllerTest {
 
         mockMvc.post()
                 .uri("/api/auth/login")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"employeeId\":\"E001\",\"password\":\"wrong\"}")
                 .assertThat()
@@ -113,6 +118,7 @@ class AuthControllerTest {
     void login_returnsBadRequest_whenPasswordIsBlank() {
         mockMvc.post()
                 .uri("/api/auth/login")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"employeeId\":\"E001\",\"password\":\"\"}")
                 .assertThat()
@@ -127,6 +133,7 @@ class AuthControllerTest {
 
         mockMvc.post()
                 .uri("/api/auth/signup")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"employeeId\":\"E003\",\"name\":\"テスト花子\",\"password\":\"password123\"}")
                 .assertThat()
@@ -146,6 +153,7 @@ class AuthControllerTest {
 
         mockMvc.post()
                 .uri("/api/auth/signup")
+                .with(csrf())
                 .session(session)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"employeeId\":\"E003\",\"name\":\"テスト花子\",\"password\":\"password123\"}")
@@ -163,6 +171,7 @@ class AuthControllerTest {
 
         mockMvc.post()
                 .uri("/api/auth/signup")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"employeeId\":\"E001\",\"name\":\"テスト太郎\",\"password\":\"password123\"}")
                 .assertThat()
@@ -173,6 +182,7 @@ class AuthControllerTest {
     void signup_returnsBadRequest_whenRequiredFieldIsBlank() {
         mockMvc.post()
                 .uri("/api/auth/signup")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"employeeId\":\"E003\",\"name\":\"テスト花子\",\"password\":\"\"}")
                 .assertThat()
@@ -244,6 +254,7 @@ class AuthControllerTest {
 
         mockMvc.put()
                 .uri("/api/auth/password")
+                .with(csrf())
                 .with(user(new UserPrincipal(user)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"currentPassword\":\"oldPassword\",\"newPassword\":\"newPassword\"}")
@@ -260,6 +271,7 @@ class AuthControllerTest {
 
         mockMvc.put()
                 .uri("/api/auth/password")
+                .with(csrf())
                 .with(user(new UserPrincipal(user)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"currentPassword\":\"wrongPassword\",\"newPassword\":\"newPassword\"}")
@@ -273,6 +285,7 @@ class AuthControllerTest {
 
         mockMvc.put()
                 .uri("/api/auth/password")
+                .with(csrf())
                 .with(user(new UserPrincipal(user)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"currentPassword\":\"oldPassword\",\"newPassword\":\"\"}")
@@ -284,9 +297,77 @@ class AuthControllerTest {
     void changePassword_returnsUnauthorized_whenNotAuthenticated() {
         mockMvc.put()
                 .uri("/api/auth/password")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"currentPassword\":\"oldPassword\",\"newPassword\":\"newPassword\"}")
                 .assertThat()
                 .hasStatus(401);
+    }
+
+    //CSRF対策に関するテスト(Cookieの発行・削除を確認するテストはAuthControllerCsrfTestに記載)
+    @Test
+    void login_returnsForbidden_whenCsrfTokenIsMissing() {
+        mockMvc.post()
+                .uri("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"employeeId\":\"E001\",\"password\":\"password123\"}")
+                .assertThat()
+                .hasStatus(403)
+                .bodyJson()
+                .extractingPath("$.message")
+                .isEqualTo("CSRFトークンが無効です");
+
+        verifyNoInteractions(authenticationManager);
+    }
+
+    @Test
+    void login_returnsForbidden_whenCsrfTokenIsInvalid() {
+        mockMvc.post()
+                .uri("/api/auth/login")
+                .with(csrf().useInvalidToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"employeeId\":\"E001\",\"password\":\"password123\"}")
+                .assertThat()
+                .hasStatus(403);
+
+        verifyNoInteractions(authenticationManager);
+    }
+
+    @Test
+    void signup_returnsForbidden_whenCsrfTokenIsMissing() {
+        mockMvc.post()
+                .uri("/api/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"employeeId\":\"E003\",\"name\":\"テスト花子\",\"password\":\"password123\"}")
+                .assertThat()
+                .hasStatus(403);
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void changePassword_returnsForbidden_whenCsrfTokenIsMissingEvenIfAuthenticated() {
+        User user = newUser(1, "E001", "テスト太郎", false);
+
+        mockMvc.put()
+                .uri("/api/auth/password")
+                .with(user(new UserPrincipal(user)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"oldPassword\",\"newPassword\":\"newPassword\"}")
+                .assertThat()
+                .hasStatus(403);
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void logout_returnsForbidden_whenCsrfTokenIsMissing() {
+        User user = newUser(1, "E001", "テスト太郎", false);
+
+        mockMvc.post()
+                .uri("/api/auth/logout")
+                .with(user(new UserPrincipal(user)))
+                .assertThat()
+                .hasStatus(403);
     }
 }

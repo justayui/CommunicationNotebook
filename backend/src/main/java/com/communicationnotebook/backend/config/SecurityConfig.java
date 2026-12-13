@@ -2,10 +2,14 @@ package com.communicationnotebook.backend.config;
 
 import com.communicationnotebook.backend.repository.UserRepository;
 import com.communicationnotebook.backend.security.CurrentUserRefreshFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.time.Instant;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
@@ -18,10 +22,15 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 
 /**
  * Security関連の設定クラスです。
@@ -63,14 +72,33 @@ public class SecurityConfig {
     }
 
     /**
-     * ログイン時にセッションIDを変更し、セッション固定攻撃を防ぐための処理をBeanとして登録します。
-     * 標準のログインフィルターを使用せずAuthController内でログインするため、自前で呼び出す必要があります。
+     * CSRFトークンをCookie(XSRF-TOKEN)に保存するためのリポジトリをBeanとして登録します。
+     * フロントエンドがCookieからトークンを読み取ってヘッダー(X-XSRF-TOKEN)に付けられるよう、HttpOnlyは付けません。
      *
-     * @return ログイン時にセッションIDを変更する処理
+     * @return CSRFトークンを保存・管理するリポジトリ
      */
     @Bean
-    public SessionAuthenticationStrategy sessionAuthenticationStrategy() {
-        return new ChangeSessionIdAuthenticationStrategy();
+    public CsrfTokenRepository csrfTokenRepository() {
+        return CookieCsrfTokenRepository.withHttpOnlyFalse();
+    }
+
+    /**
+     * ログイン時に実行するセッション関連の処理をBeanとして登録します。
+     * 以下の処理を順番に実行します。
+     * <ol>
+     *   <li>セッションIDを変更する(セッション固定攻撃の対策)</li>
+     *   <li>CSRFトークンを破棄する(ログイン前のトークンをログイン後に使えないようにする)。
+     *       新しいトークンは、次にトークンを要求されたとき(GET /api/auth/csrf など)に発行されます。</li>
+     * </ol>
+     * 標準のログインフィルターを使用せずAuthController内でログインするため、自前で呼び出す必要があります。
+     *
+     * @param csrfTokenRepository CSRFトークン保存・管理用のリポジトリ
+     * @return ログイン時にセッションIDの変更とCSRFトークンの破棄を行う処理
+     */
+    @Bean
+    public SessionAuthenticationStrategy sessionAuthenticationStrategy(CsrfTokenRepository csrfTokenRepository) {
+        return new CompositeSessionAuthenticationStrategy(List.of(
+                new ChangeSessionIdAuthenticationStrategy(), new CsrfAuthenticationStrategy(csrfTokenRepository)));
     }
 
     /**
@@ -78,17 +106,22 @@ public class SecurityConfig {
      *
      * @param http HTTPセキュリティ設定用のオブジェクト
      * @param securityContextRepository 認証情報保存・管理用のリポジトリ
+     * @param csrfTokenRepository CSRFトークン保存・管理用のリポジトリ
      * @param userRepository ログイン中のユーザー情報を最新化するために使用するリポジトリ
      * @return セキュリティ設定をすべて装備したオブジェクト
      * @throws Exception セキュリティ設定時にエラーが発生した場合
      */
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http, SecurityContextRepository securityContextRepository, UserRepository userRepository)
+            HttpSecurity http,
+            SecurityContextRepository securityContextRepository,
+            CsrfTokenRepository csrfTokenRepository,
+            UserRepository userRepository)
             throws Exception {
         //１．基本的なセキュリティ機能の設定
-        //CSRF対策の設定を無効化
-        http.csrf(AbstractHttpConfigurer::disable)
+        //CSRF対策をSPA向けの設定で有効化(CookieのトークンをX-XSRF-TOKENヘッダーで送り返す方式)
+        //ログイン時のトークン再発行でも同じリポジトリを使うため、Bean登録したリポジトリに差し替える
+        http.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
                 //CORSをデフォルト設定で有効化
                 .cors(Customizer.withDefaults())
 
@@ -104,8 +137,8 @@ public class SecurityConfig {
 
                 //３．URL毎のアクセス権限の設定
                 .authorizeHttpRequests(auth -> auth
-                        //ログイン・サインアップAPIはログインなしで誰でもアクセス可
-                        .requestMatchers("/api/auth/login", "/api/auth/signup")
+                        //ログイン・サインアップ・CSRFトークン発行APIはログインなしで誰でもアクセス可
+                        .requestMatchers("/api/auth/login", "/api/auth/signup", "/api/auth/csrf")
                         .permitAll()
                         //ヘルスチェックは誰でもアクセス可
                         .requestMatchers("/actuator/health")
@@ -139,20 +172,40 @@ public class SecurityConfig {
 
                 //６．未ログイン時のエラーハンドリング設定
                 //未認証状態でアクセス拒否された場合、401 Unauthorizedを返す
-                .exceptionHandling(exception -> exception.authenticationEntryPoint((req, res, ex) -> {
-                    res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    res.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                    res.setCharacterEncoding("UTF-8");
-                    //エラーメッセージ内のパス（URL）に含まれる特殊文字をエスケープ処理
-                    String path = req.getRequestURI().replace("\\", "\\\\").replace("\"", "\\\"");
-                    //エラー用JSONメッセージを作成
-                    String body =
-                            """
-                            {"timestamp":"%s","status":401,"error":"Unauthorized","message":"認証が必要です","path":"%s"}"""
-                                    .formatted(Instant.now(), path);
-                    //JSONを出力
-                    res.getWriter().write(body);
-                }));
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint((req, res, ex) ->
+                                writeErrorResponse(req, res, HttpStatus.UNAUTHORIZED, "認証が必要です"))
+                        //CSRFトークンがない・不正な場合などにアクセス拒否された場合、403 Forbiddenを返す
+                        .accessDeniedHandler((req, res, ex) -> writeErrorResponse(
+                                req,
+                                res,
+                                HttpStatus.FORBIDDEN,
+                                ex instanceof CsrfException ? "CSRFトークンが無効です" : "アクセスが拒否されました")));
         return http.build();
+    }
+
+    /**
+     * エラー用のJSON(ErrorResponseと同じ形式)をレスポンスに書き出します。
+     *
+     * @param req リクエスト
+     * @param res レスポンス
+     * @param status 返却するHTTPステータス
+     * @param message エラーメッセージ
+     * @throws IOException レスポンスの書き出しに失敗した場合
+     */
+    private static void writeErrorResponse(
+            HttpServletRequest req, HttpServletResponse res, HttpStatus status, String message) throws IOException {
+        res.setStatus(status.value());
+        res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        res.setCharacterEncoding("UTF-8");
+        //エラーメッセージ内のパス（URL）に含まれる特殊文字をエスケープ処理
+        String path = req.getRequestURI().replace("\\", "\\\\").replace("\"", "\\\"");
+        //エラー用JSONメッセージを作成
+        String body =
+                """
+                {"timestamp":"%s","status":%d,"error":"%s","message":"%s","path":"%s"}"""
+                        .formatted(Instant.now(), status.value(), status.getReasonPhrase(), message, path);
+        //JSONを出力
+        res.getWriter().write(body);
     }
 }

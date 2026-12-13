@@ -1,4 +1,4 @@
-import { API_BASE_URL, notifySessionExpired, SessionExpiredError } from "./client";
+import { fetchWithCsrf, notifySessionExpired, SessionExpiredError } from "./client";
 
 // 認証APIは401を「認証失敗」として個別に扱うため、セッション切れの共通処理(apiFetch)は使用しない
 
@@ -10,9 +10,8 @@ export interface User {
 }
 
 export async function login(employeeId: string, password: string): Promise<User> {
-  const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+  const res = await fetchWithCsrf("/api/auth/login", {
     method: "POST",
-    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ employeeId, password }),
   });
@@ -23,9 +22,8 @@ export async function login(employeeId: string, password: string): Promise<User>
 }
 
 export async function signup(employeeId: string, name: string, password: string): Promise<User> {
-  const res = await fetch(`${API_BASE_URL}/api/auth/signup`, {
+  const res = await fetchWithCsrf("/api/auth/signup", {
     method: "POST",
-    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ employeeId, name, password }),
   });
@@ -39,9 +37,8 @@ export async function signup(employeeId: string, name: string, password: string)
 }
 
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-  const res = await fetch(`${API_BASE_URL}/api/auth/password`, {
+  const res = await fetchWithCsrf("/api/auth/password", {
     method: "PUT",
-    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ currentPassword, newPassword }),
   });
@@ -59,9 +56,8 @@ export async function changePassword(currentPassword: string, newPassword: strin
 }
 
 export async function logout(): Promise<void> {
-  const res = await fetch(`${API_BASE_URL}/api/auth/logout`, {
+  const res = await fetchWithCsrf("/api/auth/logout", {
     method: "POST",
-    credentials: "include",
   });
   if (!res.ok) {
     throw new Error(`ログアウトに失敗しました (status: ${res.status})`);
@@ -69,9 +65,7 @@ export async function logout(): Promise<void> {
 }
 
 export async function fetchCurrentUser(): Promise<User | null> {
-  const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
-    credentials: "include",
-  });
+  const res = await fetchWithCsrf("/api/auth/me");
   if (res.status === 401) {
     return null;
   }

@@ -1,6 +1,7 @@
 package com.communicationnotebook.backend.controller;
 
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.communicationnotebook.backend.config.SecurityConfig;
@@ -120,6 +121,7 @@ class UserControllerTest {
 
         mockMvc.put()
                 .uri("/api/users/{id}", 2)
+                .with(csrf())
                 .with(user(principal()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"テスト新花子\"}")
@@ -140,6 +142,7 @@ class UserControllerTest {
 
         mockMvc.put()
                 .uri("/api/users/{id}", 2)
+                .with(csrf())
                 .with(user(principal()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"テスト新花子\"}")
@@ -151,6 +154,7 @@ class UserControllerTest {
     void update_returnsBadRequest_whenNameIsBlank() {
         mockMvc.put()
                 .uri("/api/users/{id}", 2)
+                .with(csrf())
                 .with(user(principal()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"\"}")
@@ -163,6 +167,7 @@ class UserControllerTest {
     void delete_returnsNoContent_whenValid() {
         mockMvc.delete()
                 .uri("/api/users/{id}", 2)
+                .with(csrf())
                 .with(user(principal()))
                 .assertThat()
                 .hasStatus(204);
@@ -176,6 +181,7 @@ class UserControllerTest {
 
         mockMvc.delete()
                 .uri("/api/users/{id}", 2)
+                .with(csrf())
                 .with(user(principal()))
                 .assertThat()
                 .hasStatus(403);
@@ -190,6 +196,7 @@ class UserControllerTest {
 
         mockMvc.delete()
                 .uri("/api/users/{id}", 1)
+                .with(csrf())
                 .with(user(principal()))
                 .assertThat()
                 .hasStatus(409)
@@ -205,6 +212,7 @@ class UserControllerTest {
 
         mockMvc.post()
                 .uri("/api/users/{id}/password-reset", 2)
+                .with(csrf())
                 .with(user(principal()))
                 .assertThat()
                 .hasStatusOk()
@@ -219,6 +227,7 @@ class UserControllerTest {
 
         mockMvc.post()
                 .uri("/api/users/{id}/password-reset", 2)
+                .with(csrf())
                 .with(user(principal()))
                 .assertThat()
                 .hasStatus(403);
@@ -226,6 +235,6 @@ class UserControllerTest {
 
     @Test
     void resetPassword_returnsUnauthorized_whenNotAuthenticated() {
-        mockMvc.post().uri("/api/users/{id}/password-reset", 2).assertThat().hasStatus(401);
+        mockMvc.post().uri("/api/users/{id}/password-reset", 2).with(csrf()).assertThat().hasStatus(401);
     }
 }
