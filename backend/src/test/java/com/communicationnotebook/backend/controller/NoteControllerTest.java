@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.communicationnotebook.backend.config.SecurityConfig;
@@ -100,6 +101,7 @@ class NoteControllerTest {
 
         mockMvc.post()
                 .uri("/api/notes")
+                .with(csrf())
                 .with(user(principal(1)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"category\":\"雑談\",\"content\":\"これはテスト投稿です。\"}")
@@ -114,6 +116,7 @@ class NoteControllerTest {
     void create_returnsBadRequest_whenContentIsBlank() {
         mockMvc.post()
                 .uri("/api/notes")
+                .with(csrf())
                 .with(user(principal(1)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"category\":\"雑談\",\"content\":\"\"}")
@@ -130,6 +133,7 @@ class NoteControllerTest {
 
         mockMvc.put()
                 .uri("/api/notes/1")
+                .with(csrf())
                 .with(user(principal(1)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"category\":\"業務連絡\",\"content\":\"更新後の内容\"}")
@@ -147,6 +151,7 @@ class NoteControllerTest {
 
         mockMvc.put()
                 .uri("/api/notes/1")
+                .with(csrf())
                 .with(user(principal(2)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"category\":\"雑談\",\"content\":\"更新後の内容\"}")
@@ -158,6 +163,7 @@ class NoteControllerTest {
     void update_returnsBadRequest_whenContentIsBlank() {
         mockMvc.put()
                 .uri("/api/notes/1")
+                .with(csrf())
                 .with(user(principal(1)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"category\":\"雑談\",\"content\":\"\"}")
@@ -168,7 +174,7 @@ class NoteControllerTest {
     //投稿の削除に関するテスト
     @Test
     void delete_returnsNoContent_whenSuccessful() {
-        mockMvc.delete().uri("/api/notes/1").with(user(principal(1))).assertThat().hasStatus(204);
+        mockMvc.delete().uri("/api/notes/1").with(csrf()).with(user(principal(1))).assertThat().hasStatus(204);
     }
 
     @Test
@@ -177,11 +183,11 @@ class NoteControllerTest {
                 .when(noteService)
                 .delete(eq(1), eq(2));
 
-        mockMvc.delete().uri("/api/notes/1").with(user(principal(2))).assertThat().hasStatus(403);
+        mockMvc.delete().uri("/api/notes/1").with(csrf()).with(user(principal(2))).assertThat().hasStatus(403);
     }
 
     @Test
     void delete_returnsUnauthorized_whenNotAuthenticated() {
-        mockMvc.delete().uri("/api/notes/1").assertThat().hasStatus(401);
+        mockMvc.delete().uri("/api/notes/1").with(csrf()).assertThat().hasStatus(401);
     }
 }
