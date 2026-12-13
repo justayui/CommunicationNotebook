@@ -22,6 +22,8 @@ import org.springframework.security.web.authentication.session.SessionAuthentica
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 
 /**
  * Security関連の設定クラスです。
@@ -63,6 +65,17 @@ public class SecurityConfig {
     }
 
     /**
+     * CSRFトークンをCookie(XSRF-TOKEN)に保存するためのリポジトリをBeanとして登録します。
+     * フロントエンドがCookieからトークンを読み取ってヘッダー(X-XSRF-TOKEN)に付けられるよう、HttpOnlyは付けません。
+     *
+     * @return CSRFトークンを保存・管理するリポジトリ
+     */
+    @Bean
+    public CsrfTokenRepository csrfTokenRepository() {
+        return CookieCsrfTokenRepository.withHttpOnlyFalse();
+    }
+
+    /**
      * ログイン時にセッションIDを変更し、セッション固定攻撃を防ぐための処理をBeanとして登録します。
      * 標準のログインフィルターを使用せずAuthController内でログインするため、自前で呼び出す必要があります。
      *
@@ -78,17 +91,22 @@ public class SecurityConfig {
      *
      * @param http HTTPセキュリティ設定用のオブジェクト
      * @param securityContextRepository 認証情報保存・管理用のリポジトリ
+     * @param csrfTokenRepository CSRFトークン保存・管理用のリポジトリ
      * @param userRepository ログイン中のユーザー情報を最新化するために使用するリポジトリ
      * @return セキュリティ設定をすべて装備したオブジェクト
      * @throws Exception セキュリティ設定時にエラーが発生した場合
      */
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http, SecurityContextRepository securityContextRepository, UserRepository userRepository)
+            HttpSecurity http,
+            SecurityContextRepository securityContextRepository,
+            CsrfTokenRepository csrfTokenRepository,
+            UserRepository userRepository)
             throws Exception {
         //１．基本的なセキュリティ機能の設定
-        //CSRF対策の設定を無効化
-        http.csrf(AbstractHttpConfigurer::disable)
+        //CSRF対策をSPA向けの設定で有効化(CookieのトークンをX-XSRF-TOKENヘッダーで送り返す方式)
+        //ログイン時のトークン再発行でも同じリポジトリを使うため、Bean登録したリポジトリに差し替える
+        http.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
                 //CORSをデフォルト設定で有効化
                 .cors(Customizer.withDefaults())
 
