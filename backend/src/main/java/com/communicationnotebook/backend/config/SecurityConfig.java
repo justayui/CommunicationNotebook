@@ -133,8 +133,8 @@ public class SecurityConfig {
 
                 //３．URL毎のアクセス権限の設定
                 .authorizeHttpRequests(auth -> auth
-                        //ログイン・サインアップAPIはログインなしで誰でもアクセス可
-                        .requestMatchers("/api/auth/login", "/api/auth/signup")
+                        //ログイン・サインアップ・CSRFトークン発行APIはログインなしで誰でもアクセス可
+                        .requestMatchers("/api/auth/login", "/api/auth/signup", "/api/auth/csrf")
                         .permitAll()
                         //ヘルスチェックは誰でもアクセス可
                         .requestMatchers("/actuator/health")
